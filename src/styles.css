@@ -76,12 +76,6 @@ img {
   font-weight: 600;
 }
 
-.patch {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-
 .top-actions {
   display: flex;
   gap: 8px;
@@ -555,6 +549,11 @@ img {
 @media (max-width: 560px) {
   #root {
     padding: 12px 12px 24px;
+  }
+
+  .top-actions .quiet {
+    min-height: 40px;
+    padding: 0 10px;
   }
 
   .who img,

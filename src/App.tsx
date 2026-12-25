@@ -139,7 +139,6 @@ function Tracker({ data }: { data: GameData }) {
     <>
       <header className="top">
         <h1>LeagueTimer</h1>
-        <p className="patch">Patch {data.version.split('.').slice(0, 2).join('.')}</p>
         <div className="top-actions">
           <button type="button" className="quiet" aria-pressed={sound} onClick={toggleSound}>
             {sound ? 'Sound on' : 'Sound off'}
@@ -174,7 +173,7 @@ function Tracker({ data }: { data: GameData }) {
       </main>
 
       <footer className="legal">
-        LeagueTimer isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot
+        Cooldowns from patch {data.version.split('.').slice(0, 2).join('.')}. LeagueTimer isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot
         Games or anyone officially involved in producing or managing Riot Games properties. Riot
         Games and all associated properties are trademarks or registered trademarks of Riot Games,
         Inc.

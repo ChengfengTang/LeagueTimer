@@ -20,10 +20,11 @@ interface Props {
 
 export function TimerTile(props: Props) {
   const { owner, name, icon, cooldown, timer, now } = props;
-  const remaining = timer ? (timer.endsAt - now) / 1000 : 0;
+  const total = timer ? (timer.endsAt - timer.startedAt) / 1000 : 0;
+  // `now` can lag the click by one tick, which would briefly show an extra second.
+  const remaining = timer ? Math.min(total, (timer.endsAt - now) / 1000) : 0;
   const running = remaining > 0;
-  const total = timer ? Math.max(1, timer.endsAt - timer.startedAt) : 1;
-  const progress = running ? (remaining * 1000) / total : 0;
+  const progress = running ? remaining / total : 0;
   const disabled = !running && cooldown === null;
 
   let state = 'ready';
@@ -61,7 +62,10 @@ export function TimerTile(props: Props) {
           ) : (
             <>
               <span className="up">Up</span>
-              <span className="full">{formatSeconds(cooldown!)}</span>
+              <span className="full">
+                {formatSeconds(cooldown!)}
+                {cooldown! <= 59 && 's'}
+              </span>
             </>
           )}
         </span>

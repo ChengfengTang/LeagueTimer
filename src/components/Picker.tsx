@@ -29,12 +29,15 @@ export function filterOptions(options: Option[], query: string): Option[] {
 
 export function Picker({ title, options, selected, searchable, onPick, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const shown = filterOptions(options, query);
 
   useEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
+    // showModal focuses the first control, which is Close.
+    search.current?.focus();
   }, []);
 
   return (
@@ -60,8 +63,8 @@ export function Picker({ title, options, selected, searchable, onPick, onClose }
         </div>
         {searchable && (
           <input
+            ref={search}
             type="search"
-            autoFocus
             placeholder="Type a name, then Enter"
             aria-label="Search champions"
             value={query}
