@@ -236,3 +236,16 @@ export async function loadGameData(): Promise<GameData> {
     throw error;
   }
 }
+
+/** Champion names in Chinese by champion ID, as players say them: 阿狸, 九尾妖狐, 妖狐. */
+export type ChineseNames = Record<string, string[]>;
+
+export async function loadChineseNames(version: string): Promise<ChineseNames> {
+  const { data } = await getJson<{ data: Record<string, { title: string; name: string }> }>(
+    `${HOST}/cdn/${version}/data/zh_CN/champion.json`,
+  );
+  // This file has the champion's name under `title` and their epithet under `name`.
+  return Object.fromEntries(
+    Object.entries(data).map(([id, { title, name }]) => [id, [title, name, name.slice(-2)]]),
+  );
+}

@@ -37,10 +37,12 @@ export function unlockSound(): void {
   void audio.resume();
 }
 
-export function playReady(): void {
+export const TONES = { ready: [660, 880], started: [880], problem: [440, 330] };
+
+export function playTones(frequencies: number[]): void {
   if (!audio || audio.state !== 'running') return;
   const start = audio.currentTime;
-  [660, 880].forEach((frequency, i) => {
+  frequencies.forEach((frequency, i) => {
     const at = start + i * 0.13;
     const osc = audio!.createOscillator();
     const gain = audio!.createGain();

@@ -2,6 +2,7 @@ import { useEffect, useState, type Dispatch, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatSeconds, MAX_HASTE } from '../lib/cooldowns';
 import { rankChoices, type AbilityKey, type GameData } from '../lib/ddragon';
+import type { ListenStatus } from '../lib/listen';
 import {
   CELL,
   cellsPerEnemy,
@@ -21,6 +22,7 @@ import {
   type TimerKey,
 } from '../lib/state';
 import { HOTKEYS, ownerName, timerInfo, timerLabel, timerView } from '../lib/view';
+import { MicIcon } from './MicIcon';
 import { NumberField } from './NumberField';
 import { RankButton } from './RankButton';
 import { timerClicks, TimerIcon } from './TimerIcon';
@@ -32,6 +34,7 @@ interface Props {
   settings: OverlaySettings;
   /** Ability cells per enemy, from `abilityColumns`. */
   columns: number;
+  listening: ListenStatus;
   dispatch: Dispatch<Action>;
   onCast: (row: number, key: TimerKey) => void;
   onTakeBack: (row: number, key: TimerKey) => void;
@@ -141,6 +144,11 @@ export function Overlay(props: Props) {
           </div>
         );
       })}
+      {props.listening !== 'off' && (
+        <span className="overlay-mic">
+          <MicIcon status={props.listening} />
+        </span>
+      )}
     </div>
   );
 }

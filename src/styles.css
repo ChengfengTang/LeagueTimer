@@ -593,7 +593,7 @@ span.tile-name {
   font-size: 14px;
 }
 
-.choices-list button:not(:disabled):hover {
+.choices-list button:not(:disabled, [aria-pressed='true']):hover {
   color: var(--text);
 }
 
@@ -616,6 +616,39 @@ span.tile-name {
   color: var(--soon);
 }
 
+.hint strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.voice-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-status {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.voice-status:empty {
+  display: none;
+}
+
+.mic {
+  color: var(--muted);
+}
+
+.mic[data-status='listening'] {
+  color: var(--up);
+}
+
+.mic:is([data-status='problem'], [data-status='download-slow']) {
+  color: var(--soon);
+}
+
 .overlay-preview {
   flex: none;
   border: 1px solid var(--line);
@@ -632,6 +665,7 @@ span.tile-name {
 }
 
 .overlay {
+  position: relative;
   display: grid;
   border-radius: 8px;
   background: var(--bg);
@@ -639,6 +673,18 @@ span.tile-name {
 
 .overlay-enemy {
   display: contents;
+}
+
+.overlay-mic {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgb(12 15 22 / 0.86);
 }
 
 .cell {
@@ -830,6 +876,7 @@ span.tile-name {
 }
 
 @media (max-width: 720px) {
+  .voice-action,
   .overlay-action,
   .overlay-panel {
     display: none;

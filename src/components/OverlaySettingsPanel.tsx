@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { overlaySupported, type OverlaySettings } from '../lib/overlay';
+import { Choices } from './Choices';
 
 interface Props {
   settings: OverlaySettings;
@@ -7,34 +8,6 @@ interface Props {
   failed: boolean;
   onChange: (settings: OverlaySettings) => void;
   preview: ReactNode;
-}
-
-interface Choice {
-  label: string;
-  on: boolean;
-  locked?: boolean;
-  onClick: () => void;
-}
-
-function Choices({ title, choices }: { title: string; choices: Choice[] }) {
-  return (
-    <div className="choices" role="group" aria-label={title}>
-      <span className="choices-title">{title}</span>
-      <div className="choices-list">
-        {choices.map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            aria-pressed={c.on}
-            disabled={c.locked}
-            onClick={c.onClick}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export function OverlaySettingsPanel({ settings, roles, failed, onChange, preview }: Props) {
