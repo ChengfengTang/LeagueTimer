@@ -219,6 +219,40 @@ img {
   );
 }
 
+/* Charges left means it's still a threat, so the icon stays bright. */
+:is([data-state='partial'], [data-state='just-ready']) .sweep {
+  opacity: 0.4;
+}
+
+.hotkey,
+.charges {
+  position: absolute;
+  background: rgb(12 15 22 / 0.86);
+  color: var(--text);
+  font-weight: 600;
+  text-align: center;
+}
+
+.hotkey {
+  top: 0;
+  left: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-bottom-right-radius: 5px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.charges {
+  right: 0;
+  bottom: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  border-top-left-radius: 6px;
+  font-size: 15px;
+  line-height: 19px;
+}
+
 .tile[data-state='down'] img,
 .tile[data-state='soon'] img,
 .tile[data-state='untimed'] img {
@@ -284,11 +318,12 @@ img {
 .tile-foot {
   display: flex;
   gap: 4px;
-  height: 28px;
   margin-top: 4px;
 }
 
 .tile-foot button {
+  min-height: 28px;
+  padding: 0;
   border-radius: 6px;
   color: var(--muted);
   font-size: 13px;
@@ -310,6 +345,12 @@ img {
   background: #343d52;
 }
 
+.tile-foot button.rank {
+  flex: none;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
 .tile-name {
   align-self: center;
   overflow: hidden;
@@ -318,6 +359,14 @@ img {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tile-foot button.tile-name {
+  padding: 4px 8px;
+}
+
+span.tile-name {
+  flex: 1;
 }
 
 .tile-name svg {
@@ -349,34 +398,6 @@ img {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-.ranks {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.ranks button {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  color: var(--muted);
-}
-
-.ranks button:focus-visible {
-  outline-offset: -2px;
-}
-
-.ranks button:hover {
-  color: var(--text);
-}
-
-.ranks button[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 600;
 }
 
 .legal {
@@ -632,6 +653,10 @@ img {
   background: var(--well);
 }
 
+.cell-blank {
+  background: none;
+}
+
 .cell-role {
   color: var(--muted);
   font-size: 14px;
@@ -668,6 +693,16 @@ img {
   border: 4px solid var(--up);
 }
 
+.cell-timer[data-state='just-ready'] .hotkey {
+  top: 4px;
+  left: 4px;
+}
+
+.cell-timer[data-state='just-ready'] .charges {
+  right: 4px;
+  bottom: 4px;
+}
+
 .cell-count {
   position: absolute;
   font-family: var(--numerals);
@@ -681,6 +716,28 @@ img {
 .cell-timer[data-state='soon'] .cell-count {
   color: var(--soon);
   font-size: 30px;
+}
+
+/* The countdown to one more charge matters less than how many are left. */
+.cell-timer:is([data-state='partial'], [data-state='just-ready']) .cell-count {
+  top: 2px;
+  right: 4px;
+  font-size: 16px;
+}
+
+.cell-timer[data-state='just-ready'] .cell-count {
+  top: 5px;
+  right: 7px;
+}
+
+.cell-timer .charges {
+  font-size: 18px;
+  line-height: 22px;
+}
+
+/* A 0 beside the countdown would read as one longer number. */
+.cell-timer:is([data-state='down'], [data-state='soon']) .charges {
+  display: none;
 }
 
 .cell-rank,
@@ -738,6 +795,16 @@ img {
   padding: 0 10px;
 }
 
+@media (min-width: 1280px) {
+  #root {
+    max-width: 1440px;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 960px) {
   .overlay-panel {
     flex-direction: column;
@@ -774,6 +841,10 @@ img {
     padding: 12px 12px 24px;
   }
 
+  .top {
+    gap: 8px;
+  }
+
   .top-actions .quiet {
     min-height: 40px;
     padding: 0 10px;
@@ -807,18 +878,32 @@ img {
   }
 
   .tile-foot {
-    height: 40px;
+    flex-wrap: wrap;
+  }
+
+  .tile-foot button {
+    min-height: 40px;
+  }
+
+  .tile-foot button:not(.tile-name) {
+    flex: 1 1 40%;
+    padding: 0;
   }
 
   .tile-foot .tile-name {
     margin: 0 auto;
   }
 
+  .tile-foot span.tile-name {
+    flex: none;
+    width: 100%;
+    text-align: center;
+  }
+
   .settings {
     display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: space-between;
-    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(84px, max-content));
+    gap: 8px 16px;
   }
 
   .field {
@@ -833,10 +918,5 @@ img {
     height: 40px;
     font-size: 16px;
     text-align: left;
-  }
-
-  .ranks button {
-    min-width: 32px;
-    height: 38px;
   }
 }

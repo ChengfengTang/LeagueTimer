@@ -1,20 +1,14 @@
 import { clampHaste, withHaste } from './cooldowns';
-import type { GameData } from './ddragon';
+import type { Ability, AbilityKey, Champion, GameData } from './ddragon';
+import { adjustTimer, recordCast, takeBackCast, type Timer, type Timing } from './timer';
 
-export type TimerKey = 'spell0' | 'spell1' | 'ult';
-export const TIMER_KEYS: TimerKey[] = ['spell0', 'spell1', 'ult'];
-
-/** Absolute times, so timers stay right through reloads and throttled tabs. */
-export interface Timer {
-  startedAt: number;
-  endsAt: number;
-}
+export type TimerKey = 'spell0' | 'spell1' | AbilityKey;
 
 export interface Enemy {
   role: string;
   championId: string | null;
   spells: [string, string];
-  ultRank: number;
+  ranks: Record<AbilityKey, number>;
   customUlt: number | null;
   abilityHaste: number;
   summonerHaste: number;
@@ -22,19 +16,21 @@ export interface Enemy {
 }
 
 export type Settings = Partial<
-  Pick<Enemy, 'ultRank' | 'customUlt' | 'abilityHaste' | 'summonerHaste'>
+  Pick<Enemy, 'ranks' | 'customUlt' | 'abilityHaste' | 'summonerHaste'>
 >;
 
 export type Action =
   | { type: 'champion'; row: number; championId: string }
   | { type: 'spell'; row: number; slot: 0 | 1; spellId: string }
   | { type: 'settings'; row: number; settings: Settings }
-  | { type: 'start'; row: number; key: TimerKey; now: number; seconds: number }
+  | { type: 'cast'; row: number; key: TimerKey; now: number; timing: Timing }
+  | { type: 'takeBack'; row: number; key: TimerKey; now: number }
   | { type: 'adjust'; row: number; key: TimerKey; now: number; seconds: number }
-  | { type: 'clear'; row: number; key: TimerKey }
   | { type: 'restoreTimer'; row: number; key: TimerKey; timer: Timer }
   | { type: 'newGame' }
   | { type: 'replace'; enemies: Enemy[] };
+
+const RANK_ONE: Enemy['ranks'] = { q: 1, w: 1, e: 1, ult: 1 };
 
 const ROLE_DEFAULTS: [string, [string, string]][] = [
   ['Top', ['SummonerFlash', 'SummonerTeleport']],
@@ -49,7 +45,7 @@ export function freshGame(): Enemy[] {
     role,
     championId: null,
     spells: [...spells],
-    ultRank: 1,
+    ranks: RANK_ONE,
     customUlt: null,
     abilityHaste: 0,
     summonerHaste: 0,
@@ -70,9 +66,9 @@ export function reduceEnemy(enemy: Enemy, action: Action): Enemy {
       return {
         ...enemy,
         championId: action.championId,
-        ultRank: 1,
+        ranks: RANK_ONE,
         customUlt: null,
-        timers: without(enemy.timers, 'ult'),
+        timers: without(enemy.timers, 'q', 'w', 'e', 'ult'),
       };
     case 'spell': {
       const { slot, spellId } = action;
@@ -101,22 +97,23 @@ export function reduceEnemy(enemy: Enemy, action: Action): Enemy {
       next.summonerHaste = clampHaste(next.summonerHaste);
       return next;
     }
-    case 'start':
-      return {
-        ...enemy,
-        timers: {
-          ...enemy.timers,
-          [action.key]: { startedAt: action.now, endsAt: action.now + action.seconds * 1000 },
-        },
-      };
+    case 'cast': {
+      const timer = recordCast(enemy.timers[action.key], action.now, action.timing);
+      return { ...enemy, timers: { ...enemy.timers, [action.key]: timer } };
+    }
+    case 'takeBack': {
+      const timer = enemy.timers[action.key];
+      const next = timer && takeBackCast(timer, action.now);
+      return next
+        ? { ...enemy, timers: { ...enemy.timers, [action.key]: next } }
+        : { ...enemy, timers: without(enemy.timers, action.key) };
+    }
     case 'adjust': {
       const timer = enemy.timers[action.key];
-      if (!timer || timer.endsAt <= action.now) return enemy;
-      const endsAt = Math.max(action.now, timer.endsAt + action.seconds * 1000);
-      return { ...enemy, timers: { ...enemy.timers, [action.key]: { ...timer, endsAt } } };
+      if (!timer) return enemy;
+      const next = adjustTimer(timer, action.now, action.seconds);
+      return { ...enemy, timers: { ...enemy.timers, [action.key]: next } };
     }
-    case 'clear':
-      return { ...enemy, timers: without(enemy.timers, action.key) };
     case 'restoreTimer':
       return { ...enemy, timers: { ...enemy.timers, [action.key]: action.timer } };
     default:
@@ -130,19 +127,38 @@ export function reducer(enemies: Enemy[], action: Action): Enemy[] {
   return enemies.map((enemy, i) => (i === action.row ? reduceEnemy(enemy, action) : enemy));
 }
 
-/** Seconds a timer would run if started now, or null when it can't be timed. */
-export function cooldownFor(enemy: Enemy, key: TimerKey, data: GameData): number | null {
-  if (key === 'ult') {
-    const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
-    if (!champion) return null;
-    const base = champion.ultCooldowns
-      ? champion.ultCooldowns[Math.min(enemy.ultRank, champion.ultCooldowns.length) - 1]
-      : enemy.customUlt;
-    return base ? withHaste(base, enemy.abilityHaste) : null;
+export function championOf(enemy: Enemy, data: GameData): Champion | undefined {
+  return enemy.championId ? data.champions[enemy.championId] : undefined;
+}
+
+export function abilityFor(enemy: Enemy, key: TimerKey, data: GameData): Ability | undefined {
+  const champion = championOf(enemy, data);
+  if (key === 'ult') return champion?.ult;
+  return champion?.abilities.find((ability) => ability.key === key);
+}
+
+/** The timers an enemy has, in display order. */
+export function timerKeys(enemy: Enemy, data: GameData): TimerKey[] {
+  const abilities = championOf(enemy, data)?.abilities ?? [];
+  return ['spell0', 'spell1', 'ult', ...abilities.map((ability) => ability.key)];
+}
+
+/** How a timer would run if started now, or null when it can't be timed. */
+export function timingFor(enemy: Enemy, key: TimerKey, data: GameData): Timing | null {
+  if (key === 'spell0' || key === 'spell1') {
+    const spell = data.spells[enemy.spells[key === 'spell0' ? 0 : 1]];
+    if (!spell?.cooldown) return null;
+    return { seconds: withHaste(spell.cooldown, enemy.summonerHaste), charges: 1 };
   }
-  const spell = data.spells[enemy.spells[key === 'spell0' ? 0 : 1]];
-  if (!spell?.cooldown) return null;
-  return withHaste(spell.cooldown, enemy.summonerHaste);
+  const ability = abilityFor(enemy, key, data);
+  if (!ability) return null;
+  const rank = Math.min(enemy.ranks[key], ability.cooldowns?.length ?? 1) - 1;
+  const base = ability.cooldowns?.[rank] ?? (key === 'ult' ? enemy.customUlt : null);
+  if (!base) return null;
+  return {
+    seconds: ability.ignoresHaste ? base : withHaste(base, enemy.abilityHaste),
+    charges: ability.charges?.[rank] ?? 1,
+  };
 }
 
 const STORAGE_KEY = 'league-timer:game';

@@ -1,62 +1,59 @@
-import { formatSeconds } from '../lib/cooldowns';
-import type { Timer } from '../lib/state';
+import type { ReactNode } from 'react';
+import { formatDuration, formatSeconds } from '../lib/cooldowns';
+import type { Timer, Timing } from '../lib/timer';
 import { timerLabel, timerView, type TimerInfo } from '../lib/view';
+import { timerClicks, TimerIcon } from './TimerIcon';
 
 interface Props {
   owner: string;
   info: TimerInfo;
-  cooldown: number | null;
+  timing: Timing | null;
   timer: Timer | undefined;
   now: number;
-  onStart: () => void;
-  onClear: () => void;
+  onCast: () => void;
+  onTakeBack: () => void;
   onAdjust: (seconds: number) => void;
   onChange?: () => void;
+  /** Rank control, for abilities whose cooldown depends on it. */
+  children?: ReactNode;
 }
 
 export function TimerTile(props: Props) {
-  const { owner, info, cooldown } = props;
-  const { name, icon } = info;
-  const view = timerView(props.timer, cooldown, props.now);
-  const { running } = view;
-  const disabled = view.state === 'untimed';
+  const { owner, info, timing } = props;
+  const { name } = info;
+  const view = timerView(props.timer, timing, props.now);
 
   return (
     <div className="tile" data-state={view.state}>
       <button
         type="button"
         className="tile-main"
-        disabled={disabled}
-        aria-label={timerLabel(owner, info, cooldown, view)}
-        onClick={running ? props.onClear : props.onStart}
+        disabled={view.state === 'untimed'}
+        aria-label={timerLabel(owner, info, timing, view)}
+        {...timerClicks(view, props.onCast, props.onTakeBack)}
       >
         <span className="tile-icon">
-          {icon && <img src={icon} alt="" width={48} height={48} />}
-          {running && (
-            <span
-              className="sweep"
-              style={{ '--left': `${view.progress * 360}deg` } as React.CSSProperties}
-            />
-          )}
+          <TimerIcon info={info} view={view} />
         </span>
         <span className="tile-text">
-          {running ? (
-            <span className="count">{formatSeconds(view.remaining)}</span>
-          ) : disabled ? (
-            <span className="untimed">{info.untimedLabel}</span>
-          ) : (
+          {view.usable ? (
             <>
               <span className="up">Up</span>
               <span className="full">
-                {formatSeconds(cooldown!)}
-                {cooldown! <= 59 && 's'}
+                {view.running
+                  ? `+1 in ${formatDuration(view.remaining)}`
+                  : timing && formatDuration(timing.seconds)}
               </span>
             </>
+          ) : view.running ? (
+            <span className="count">{formatSeconds(view.remaining)}</span>
+          ) : (
+            <span className="untimed">{info.untimedLabel}</span>
           )}
         </span>
       </button>
       <div className="tile-foot">
-        {running ? (
+        {view.running ? (
           <>
             <button
               type="button"
@@ -72,6 +69,16 @@ export function TimerTile(props: Props) {
             >
               +5s
             </button>
+            {view.charges && (
+              <button
+                type="button"
+                aria-label={`Give ${owner} ${name} one charge back`}
+                title="Give one charge back"
+                onClick={props.onTakeBack}
+              >
+                +1
+              </button>
+            )}
           </>
         ) : props.onChange ? (
           <button
@@ -90,6 +97,7 @@ export function TimerTile(props: Props) {
             {name}
           </span>
         )}
+        {props.children}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
-import { useEffect, useState, type CSSProperties, type Dispatch } from 'react';
+import { useEffect, useState, type Dispatch, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatSeconds, MAX_HASTE } from '../lib/cooldowns';
-import type { GameData } from '../lib/ddragon';
+import { rankChoices, type AbilityKey, type GameData } from '../lib/ddragon';
 import {
   CELL,
   cellsPerEnemy,
@@ -11,31 +11,45 @@ import {
   PADDING,
   type OverlaySettings,
 } from '../lib/overlay';
-import { cooldownFor, type Action, type Enemy, type TimerKey } from '../lib/state';
-import { ownerName, timerInfo, timerLabel, timerView } from '../lib/view';
+import {
+  abilityFor,
+  championOf,
+  timingFor,
+  type Action,
+  type Enemy,
+  type Settings,
+  type TimerKey,
+} from '../lib/state';
+import { HOTKEYS, ownerName, timerInfo, timerLabel, timerView } from '../lib/view';
 import { NumberField } from './NumberField';
+import { RankButton } from './RankButton';
+import { timerClicks, TimerIcon } from './TimerIcon';
 
 interface Props {
   enemies: Enemy[];
   data: GameData;
   now: number;
   settings: OverlaySettings;
+  /** Ability cells per enemy, from `abilityColumns`. */
+  columns: number;
   dispatch: Dispatch<Action>;
-  onClear: (row: number, key: TimerKey) => void;
+  onCast: (row: number, key: TimerKey) => void;
+  onTakeBack: (row: number, key: TimerKey) => void;
 }
 
-export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Props) {
-  const keys: TimerKey[] = [
-    ...(settings.spells ? (['spell0', 'spell1'] as const) : []),
-    ...(settings.ults ? (['ult'] as const) : []),
-  ];
-  const cells = `repeat(${cellsPerEnemy(settings)}, ${CELL}px)`;
+const blank = (key: string) => <span key={key} className="cell cell-blank" />;
+
+export function Overlay(props: Props) {
+  const { enemies, data, now, settings, columns, dispatch } = props;
+  const cells = `repeat(${cellsPerEnemy(settings, columns)}, ${CELL}px)`;
+  const change = (row: number, next: Settings) =>
+    dispatch({ type: 'settings', row, settings: next });
 
   const timer = (enemy: Enemy, row: number, key: TimerKey) => {
     const info = timerInfo(enemy, key, data);
-    const cooldown = cooldownFor(enemy, key, data);
-    const view = timerView(enemy.timers[key], cooldown, now);
-    const label = timerLabel(ownerName(enemy, data), info, cooldown, view);
+    const timing = timingFor(enemy, key, data);
+    const view = timerView(enemy.timers[key], timing, now);
+    const label = timerLabel(ownerName(enemy, data), info, timing, view);
     return (
       <button
         key={key}
@@ -44,62 +58,34 @@ export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Pro
         data-state={view.state}
         disabled={view.state === 'untimed'}
         aria-label={label}
-        title={label}
-        onClick={() => {
-          if (view.running) onClear(row, key);
-          else if (cooldown !== null) {
-            dispatch({ type: 'start', row, key, now: Date.now(), seconds: cooldown });
-          }
-        }}
-      >
-        {info.icon && <img src={info.icon} alt="" draggable={false} />}
-        {view.running && (
-          <>
-            <span
-              className="sweep"
-              style={{ '--left': `${view.progress * 360}deg` } as CSSProperties}
-            />
-            <span className="cell-count">{formatSeconds(view.remaining)}</span>
-          </>
+        title={view.charges && view.running ? `${label}. Right-click to give one back.` : label}
+        {...timerClicks(
+          view,
+          () => props.onCast(row, key),
+          () => props.onTakeBack(row, key),
         )}
+      >
+        <TimerIcon info={info} view={view} />
+        {view.running && <span className="cell-count">{formatSeconds(view.remaining)}</span>}
       </button>
     );
   };
 
-  const controls = (enemy: Enemy, row: number) => {
-    const owner = ownerName(enemy, data);
-    const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
-    const ranks = champion?.ultCooldowns?.length ?? 0;
-    const change = (next: Partial<Enemy>) => dispatch({ type: 'settings', row, settings: next });
+  const rank = (enemy: Enemy, row: number, key: AbilityKey) => {
+    const ability = abilityFor(enemy, key, data);
+    if (!ability || rankChoices(ability) < 2) return blank(`rank-${key}`);
     return (
-      <>
-        <button
-          type="button"
-          className="cell cell-rank"
-          disabled={ranks < 2}
-          aria-label={`${owner} ultimate rank ${enemy.ultRank}, click for the next rank`}
-          onClick={() => change({ ultRank: (enemy.ultRank % ranks) + 1 })}
-        >
-          <span>Ult</span>
-          <strong>{ranks < 2 ? '–' : enemy.ultRank}</strong>
-        </button>
-        <NumberField
-          className="cell cell-field"
-          label="AH"
-          accessibleLabel={`${owner} ability haste`}
-          value={enemy.abilityHaste}
-          max={MAX_HASTE}
-          onChange={(v) => change({ abilityHaste: v })}
-        />
-        <NumberField
-          className="cell cell-field"
-          label="SH"
-          accessibleLabel={`${owner} summoner spell haste`}
-          value={enemy.summonerHaste}
-          max={MAX_HASTE}
-          onChange={(v) => change({ summonerHaste: v })}
-        />
-      </>
+      <RankButton
+        key={`rank-${key}`}
+        className="cell cell-rank"
+        owner={ownerName(enemy, data)}
+        ability={ability}
+        rank={enemy.ranks[key]}
+        onChange={(next) => change(row, { ranks: { ...enemy.ranks, [key]: next } })}
+      >
+        <span>{HOTKEYS[key]}</span>
+        <strong>{enemy.ranks[key]}</strong>
+      </RankButton>
     );
   };
 
@@ -107,7 +93,7 @@ export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Pro
     <div
       className="overlay"
       style={{
-        ...overlaySize(settings),
+        ...overlaySize(settings, columns),
         padding: PADDING,
         gap: GAP,
         ...(settings.layout === 'rows'
@@ -117,7 +103,10 @@ export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Pro
     >
       {enemies.map((enemy, row) => {
         if (!settings.enemies[row]) return null;
-        const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
+        const champion = championOf(enemy, data);
+        const owner = ownerName(enemy, data);
+        const abilities = Array.from({ length: columns }, (_, i) => champion?.abilities[i]?.key);
+        const ranked = settings.ults ? ['ult' as const, ...abilities] : abilities;
         return (
           <div key={enemy.role} className="overlay-enemy" role="group" aria-label={enemy.role}>
             {champion ? (
@@ -125,8 +114,30 @@ export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Pro
             ) : (
               <span className="cell cell-role">{enemy.role.slice(0, 3)}</span>
             )}
-            {keys.map((key) => timer(enemy, row, key))}
-            {settings.controls && controls(enemy, row)}
+            {settings.spells && timer(enemy, row, 'spell0')}
+            {settings.spells && timer(enemy, row, 'spell1')}
+            {ranked.map((key, i) => (key ? timer(enemy, row, key) : blank(`timer-${i}`)))}
+            {settings.controls && (
+              <>
+                {ranked.map((key, i) => (key ? rank(enemy, row, key) : blank(`rank-${i}`)))}
+                <NumberField
+                  className="cell cell-field"
+                  label="AH"
+                  accessibleLabel={`${owner} ability haste`}
+                  value={enemy.abilityHaste}
+                  max={MAX_HASTE}
+                  onChange={(v) => change(row, { abilityHaste: v })}
+                />
+                <NumberField
+                  className="cell cell-field"
+                  label="SH"
+                  accessibleLabel={`${owner} summoner spell haste`}
+                  value={enemy.summonerHaste}
+                  max={MAX_HASTE}
+                  onChange={(v) => change(row, { summonerHaste: v })}
+                />
+              </>
+            )}
           </div>
         );
       })}
@@ -136,7 +147,7 @@ export function Overlay({ enemies, data, now, settings, dispatch, onClear }: Pro
 
 interface WindowProps extends Props {
   win: Window;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }
 
 export function OverlayWindow({ win, children, ...props }: WindowProps) {
@@ -148,7 +159,7 @@ export function OverlayWindow({ win, children, ...props }: WindowProps) {
     return () => win.removeEventListener('resize', measure);
   }, [win]);
 
-  const content = overlaySize(props.settings);
+  const content = overlaySize(props.settings, props.columns);
   const scale = fitScale(content, available);
   const left = Math.max(0, (available.width - content.width * scale) / 2);
 

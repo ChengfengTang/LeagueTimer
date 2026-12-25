@@ -6,6 +6,7 @@ import { Picker } from './components/Picker';
 import { playReady, unlockSound, useNow } from './lib/clock';
 import { loadGameData, type GameData } from './lib/ddragon';
 import {
+  abilityColumns,
   overlaySize,
   overlaySupported,
   useOverlaySettings,
@@ -15,11 +16,13 @@ import {
   loadGame,
   reducer,
   saveGame,
-  TIMER_KEYS,
+  timerKeys,
+  timingFor,
   type Action,
   type Enemy,
   type TimerKey,
 } from './lib/state';
+import { readyAt } from './lib/timer';
 import { ownerName, timerInfo } from './lib/view';
 
 const SOUND_KEY = 'league-timer:sound';
@@ -28,7 +31,8 @@ const UNDO_MS = 6000;
 type Picking = { row: number; slot: 'champion' | 0 | 1 } | null;
 
 function timerName(enemy: Enemy, key: TimerKey, data: GameData): string {
-  const what = key === 'ult' ? 'ultimate' : timerInfo(enemy, key, data).name;
+  const { hotkey, name } = timerInfo(enemy, key, data);
+  const what = key === 'ult' ? 'ultimate' : (hotkey ?? name);
   return `${ownerName(enemy, data)} ${what}`;
 }
 
@@ -77,7 +81,8 @@ function Tracker({ data }: { data: GameData }) {
   const [overlaySettings, setOverlaySettings] = useOverlaySettings();
   const [customizing, setCustomizing] = useState(false);
   const [overlayFailed, setOverlayFailed] = useState(false);
-  const overlay = useOverlayWindow(overlaySize(overlaySettings));
+  const columns = abilityColumns(overlaySettings, enemies, data);
+  const overlay = useOverlayWindow(overlaySize(overlaySettings, columns));
   const now = useNow();
   const lastTick = useRef(now);
 
@@ -96,10 +101,13 @@ function Tracker({ data }: { data: GameData }) {
     const since = lastTick.current;
     lastTick.current = now;
     const ready = enemies.flatMap((enemy) =>
-      TIMER_KEYS.filter((key) => {
-        const endsAt = enemy.timers[key]?.endsAt;
-        return endsAt !== undefined && since < endsAt && endsAt <= now;
-      }).map((key) => timerName(enemy, key, data)),
+      timerKeys(enemy, data)
+        .filter((key) => {
+          const timer = enemy.timers[key];
+          const at = timer ? readyAt(timer) : null;
+          return at !== null && since < at && at <= now;
+        })
+        .map((key) => timerName(enemy, key, data)),
     );
     if (ready.length === 0) return;
     setAnnouncement(`${ready.join(', ')} ready`);
@@ -121,13 +129,20 @@ function Tracker({ data }: { data: GameData }) {
     [data],
   );
 
-  const clearTimer = (row: number, key: TimerKey) => {
+  const cast = (row: number, key: TimerKey) => {
+    const enemy = enemies[row];
+    const timing = enemy && timingFor(enemy, key, data);
+    if (timing) dispatch({ type: 'cast', row, key, now: Date.now(), timing });
+  };
+
+  const takeBack = (row: number, key: TimerKey) => {
     const enemy = enemies[row];
     const timer = enemy?.timers[key];
     if (!enemy || !timer) return;
-    dispatch({ type: 'clear', row, key });
+    dispatch({ type: 'takeBack', row, key, now: Date.now() });
+    const name = timerName(enemy, key, data);
     setUndo({
-      text: `Cleared ${timerName(enemy, key, data)}`,
+      text: timer.charges ? `+1 charge: ${name}` : `Cleared ${name}`,
       action: { type: 'restoreTimer', row, key, timer },
     });
   };
@@ -158,8 +173,10 @@ function Tracker({ data }: { data: GameData }) {
     data,
     now,
     settings: overlaySettings,
+    columns,
     dispatch,
-    onClear: clearTimer,
+    onCast: cast,
+    onTakeBack: takeBack,
   };
 
   const toast = undo && (
@@ -230,7 +247,8 @@ function Tracker({ data }: { data: GameData }) {
             data={data}
             now={now}
             dispatch={dispatch}
-            onClear={clearTimer}
+            onCast={cast}
+            onTakeBack={takeBack}
             onPickChampion={() => setPicking({ row, slot: 'champion' })}
             onPickSpell={(slot) => setPicking({ row, slot })}
           />

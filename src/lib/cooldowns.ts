@@ -9,9 +9,9 @@ export function withHaste(baseSeconds: number, haste: number): number {
 }
 
 /**
- * Riot's data lists only the gap between casts for charge-based ultimates
- * (Corki, Teemo) and 0-1s placeholders for a few others (Bel'Veth, Shyvana).
- * Timing those would show a wrong number, so the player enters a value instead.
+ * Some cooldowns in Riot's data aren't real: 0-1s placeholders (Bel'Veth,
+ * Shyvana) and, for abilities that store charges, the short gap between casts.
+ * Timing those would show a wrong number.
  */
 export function hasUsableCooldown(cooldowns: number[], maxCharges: number): boolean {
   const longest = Math.max(0, ...cooldowns);
@@ -23,4 +23,9 @@ export function formatSeconds(seconds: number): string {
   const whole = Math.max(0, Math.ceil(seconds));
   if (whole < 60) return String(whole);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+export function formatDuration(seconds: number): string {
+  const text = formatSeconds(seconds);
+  return text.includes(':') ? text : `${text}s`;
 }

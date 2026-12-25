@@ -1,9 +1,19 @@
 import type { Dispatch } from 'react';
-import { formatSeconds, MAX_HASTE } from '../lib/cooldowns';
-import type { GameData } from '../lib/ddragon';
-import { cooldownFor, TIMER_KEYS, type Action, type Enemy, type TimerKey } from '../lib/state';
+import { MAX_HASTE } from '../lib/cooldowns';
+import { rankChoices, type GameData } from '../lib/ddragon';
+import {
+  abilityFor,
+  championOf,
+  timerKeys,
+  timingFor,
+  type Action,
+  type Enemy,
+  type Settings,
+  type TimerKey,
+} from '../lib/state';
 import { ownerName, timerInfo } from '../lib/view';
 import { NumberField } from './NumberField';
+import { RankButton } from './RankButton';
 import { TimerTile } from './TimerTile';
 
 const MAX_CUSTOM_ULT = 300;
@@ -14,16 +24,51 @@ interface Props {
   data: GameData;
   now: number;
   dispatch: Dispatch<Action>;
-  onClear: (row: number, key: TimerKey) => void;
+  onCast: (row: number, key: TimerKey) => void;
+  onTakeBack: (row: number, key: TimerKey) => void;
   onPickChampion: () => void;
   onPickSpell: (slot: 0 | 1) => void;
 }
 
 export function EnemyRow(props: Props) {
   const { enemy, row, data, now, dispatch } = props;
-  const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
+  const champion = championOf(enemy, data);
   const owner = ownerName(enemy, data);
-  const ranks = champion?.ultCooldowns ?? [];
+  const change = (settings: Settings) => dispatch({ type: 'settings', row, settings });
+
+  const tile = (key: TimerKey) => {
+    const ability = abilityFor(enemy, key, data);
+    return (
+      <TimerTile
+        key={key}
+        owner={owner}
+        info={timerInfo(enemy, key, data)}
+        timing={timingFor(enemy, key, data)}
+        timer={enemy.timers[key]}
+        now={now}
+        onCast={() => props.onCast(row, key)}
+        onTakeBack={() => props.onTakeBack(row, key)}
+        onAdjust={(seconds) => dispatch({ type: 'adjust', row, key, now: Date.now(), seconds })}
+        onChange={
+          key === 'spell0' || key === 'spell1'
+            ? () => props.onPickSpell(key === 'spell0' ? 0 : 1)
+            : undefined
+        }
+      >
+        {ability && rankChoices(ability) > 1 && (
+          <RankButton
+            className="rank"
+            owner={owner}
+            ability={ability}
+            rank={enemy.ranks[ability.key]}
+            onChange={(rank) => change({ ranks: { ...enemy.ranks, [ability.key]: rank } })}
+          >
+            Rank {enemy.ranks[ability.key]}
+          </RankButton>
+        )}
+      </TimerTile>
+    );
+  };
 
   return (
     <section className="enemy" aria-label={`${enemy.role}: ${champion?.name ?? 'no champion'}`}>
@@ -46,72 +91,31 @@ export function EnemyRow(props: Props) {
         </span>
       </button>
 
-      <div className="tiles">
-        {TIMER_KEYS.map((key) => {
-          const cooldown = cooldownFor(enemy, key, data);
-          return (
-            <TimerTile
-              key={key}
-              owner={owner}
-              info={timerInfo(enemy, key, data)}
-              cooldown={cooldown}
-              timer={enemy.timers[key]}
-              now={now}
-              onStart={() =>
-                cooldown !== null &&
-                dispatch({ type: 'start', row, key, now: Date.now(), seconds: cooldown })
-              }
-              onClear={() => props.onClear(row, key)}
-              onAdjust={(seconds) =>
-                dispatch({ type: 'adjust', row, key, now: Date.now(), seconds })
-              }
-              onChange={key === 'ult' ? undefined : () => props.onPickSpell(key === 'spell0' ? 0 : 1)}
-            />
-          );
-        })}
-      </div>
+      <div className="tiles">{timerKeys(enemy, data).map(tile)}</div>
 
       <div className="settings">
-        {champion && !champion.ultCooldowns && (
+        {champion && !champion.ult.cooldowns && (
           <NumberField
             label="Ult cooldown"
             accessibleLabel={`${owner} ultimate cooldown in seconds`}
             value={enemy.customUlt ?? 0}
             max={MAX_CUSTOM_ULT}
-            onChange={(v) => dispatch({ type: 'settings', row, settings: { customUlt: v || null } })}
+            onChange={(v) => change({ customUlt: v || null })}
           />
-        )}
-        {ranks.length > 1 && (
-          <div className="field">
-            <span>Ult rank</span>
-            <div className="ranks" role="group" aria-label={`${owner} ultimate rank`}>
-              {ranks.map((seconds, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-pressed={enemy.ultRank === i + 1}
-                  title={`${formatSeconds(seconds)} before haste`}
-                  onClick={() => dispatch({ type: 'settings', row, settings: { ultRank: i + 1 } })}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-          </div>
         )}
         <NumberField
           label="Ability haste"
           accessibleLabel={`${owner} ability haste`}
           value={enemy.abilityHaste}
           max={MAX_HASTE}
-          onChange={(v) => dispatch({ type: 'settings', row, settings: { abilityHaste: v } })}
+          onChange={(v) => change({ abilityHaste: v })}
         />
         <NumberField
           label="Summoner haste"
           accessibleLabel={`${owner} summoner spell haste`}
           value={enemy.summonerHaste}
           max={MAX_HASTE}
-          onChange={(v) => dispatch({ type: 'settings', row, settings: { summonerHaste: v } })}
+          onChange={(v) => change({ summonerHaste: v })}
         />
       </div>
     </section>

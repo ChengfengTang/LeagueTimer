@@ -40,6 +40,7 @@ function Choices({ title, choices }: { title: string; choices: Choice[] }) {
 export function OverlaySettingsPanel({ settings, roles, failed, onChange, preview }: Props) {
   const set = (changes: Partial<OverlaySettings>) => onChange({ ...settings, ...changes });
   const enemyCount = settings.enemies.filter(Boolean).length;
+  const timerKinds = [settings.spells, settings.ults, settings.abilities].filter(Boolean).length;
 
   return (
     <section className="overlay-panel" aria-label="Overlay settings">
@@ -72,17 +73,23 @@ export function OverlaySettingsPanel({ settings, roles, failed, onChange, previe
             {
               label: 'Summoner spells',
               on: settings.spells,
-              locked: settings.spells && !settings.ults,
+              locked: settings.spells && timerKinds === 1,
               onClick: () => set({ spells: !settings.spells }),
             },
             {
               label: 'Ultimates',
               on: settings.ults,
-              locked: settings.ults && !settings.spells,
+              locked: settings.ults && timerKinds === 1,
               onClick: () => set({ ults: !settings.ults }),
             },
             {
-              label: 'Haste and ult rank',
+              label: 'Abilities',
+              on: settings.abilities,
+              locked: settings.abilities && timerKinds === 1,
+              onClick: () => set({ abilities: !settings.abilities }),
+            },
+            {
+              label: 'Haste and ranks',
               on: settings.controls,
               onClick: () => set({ controls: !settings.controls }),
             },
@@ -100,6 +107,10 @@ export function OverlaySettingsPanel({ settings, roles, failed, onChange, previe
         <p className="hint">
           In League, press Esc, then set Video → Window Mode to Borderless. Drag the overlay’s edges
           to resize it.
+        </p>
+        <p className="hint">
+          Click an ability when they use it. On one with a charge count, each click uses a charge and
+          a right-click gives one back.
         </p>
       </div>
       <div className="overlay-preview" inert>
