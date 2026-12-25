@@ -876,9 +876,8 @@ span.tile-name {
 }
 
 @media (max-width: 720px) {
-  .voice-action,
   .overlay-action,
-  .overlay-panel {
+  .overlay-panel:not(.voice-panel) {
     display: none;
   }
 }
@@ -889,7 +888,13 @@ span.tile-name {
   }
 
   .top {
+    flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .top-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .top-actions .quiet {

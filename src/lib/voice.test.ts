@@ -102,11 +102,18 @@ describe('spoken commands', () => {
 
   it.each([
     ['中单闪现', 'Mid SummonerFlash'],
+    ['中单交闪', 'Mid SummonerFlash'],
     ['重担点燃', 'Mid SummonerDot'],
     ['阿卡丽大招', 'Mid ult'],
+    ['中单Q技能', 'Mid q'],
     ['撤销', 'undo'],
+    ['撤回取消', 'undo'],
   ])('understands "%s"', (text, command) => {
     expect(hear([text], 'zh')).toEqual([command]);
+  });
+
+  it.each(['闪现', '陕县', '大眼', '中单'])('ignores the incomplete "%s"', (text) => {
+    expect(hear([text], 'zh')).toEqual([]);
   });
 });
 

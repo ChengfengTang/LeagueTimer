@@ -33,7 +33,7 @@ export function VoicePanel({ settings, status, heard, onChange, onRetry }: Props
     onChange({ listen: language, speak: speak && (language ?? speak) });
 
   return (
-    <section className="overlay-panel" aria-label="Voice settings">
+    <section className="overlay-panel voice-panel" aria-label="Voice settings">
       <div className="overlay-options">
         <Choices
           title="Listen"

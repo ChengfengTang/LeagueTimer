@@ -204,6 +204,8 @@ export function useVoice(
 
   const run = (command: Command, at: number, undo: Action[]): string | null => {
     if (command.type === 'undo') {
+      if (at < (ignoreUntil.current.get('undo') ?? 0)) return null;
+      ignoreUntil.current.set('undo', Date.now() + REPEAT_MS);
       const { actions, at: castAt } = lastCasts.current;
       const possible = actions.length > 0 && at - castAt < UNDO_LIMIT_MS;
       if (possible) actions.forEach(dispatch);

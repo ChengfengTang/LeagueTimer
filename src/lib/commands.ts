@@ -39,7 +39,7 @@ const SKILLS: Record<Language, Partial<Record<Skill, string[]>>> = {
     SummonerHaste: ['疾跑', '疾步'],
     SummonerBoost: ['净化'],
     SummonerSmite: ['惩戒'],
-    ult: ['大招', 'R'],
+    ult: ['大招'],
     q: ['Q'],
     w: ['W'],
     e: ['E'],
@@ -52,8 +52,8 @@ const UNDO: Record<Language, string[]> = {
 };
 
 /** Words that turn a callout into a remark, such as "mid flash is up". */
-const REMARK = /\b(up|ready|soon|has|have|my|your|our|if|when|no|not|wait|need)\b|.\bback\b|好了|有|没|我|等/i;
-const FILLER = /^(the|uh|um|oh|ok|okay|so|and|used?|uses|enemy|lane|了|的|用|交)$/i;
+const REMARK = /\b(up|ready|soon|has|have|my|your|our|if|when|no|not|wait|need|nice)\b|.\bback\b|好了|有|没|我|等/i;
+const FILLER = /^(the|uh|um|oh|ok|okay|so|and|used?|uses|enemy|lane|了|的|用)$/i;
 
 const MAX_WORDS = 10;
 /** Versions much shorter than the last one are half-finished, such as "mid fl". */
@@ -83,7 +83,9 @@ type Matcher = (heard: string, previous?: Command) => Match | null;
 function matcher(enemies: Spoken[], language: Language): Matcher {
   const undo = UNDO[language].map(joined);
   const names = enemies.flatMap((enemy, row) =>
-    enemy.names.flatMap((name) => [name, `${name} used`].map((said) => ({ row, target: joined(said) }))),
+    enemy.names.flatMap((name) =>
+      (language === 'en' ? [name, `${name} used`] : [name]).map((said) => ({ row, target: joined(said) })),
+    ),
   );
   const common = Object.entries(SKILLS[language]) as [Skill, string[]][];
   const skills = [
@@ -113,6 +115,8 @@ function matcher(enemies: Spoken[], language: Language): Matcher {
         if (only !== null && only !== row) return;
         const penalty = tracked[row]!.has(skill) ? 0 : UNTRACKED_COST;
         nameCosts.forEach((nameCost, split) => {
+          // Most of the name and the skill have to be heard. Otherwise "闪现" counts as "下路闪现".
+          if (split < name.length * 0.55 || heard.length - split < target.length * 0.55) return;
           const skillCost = skillCosts[s]![split]!;
           if (nameCost > MAX_NAME_DISTANCE * Math.max(split, name.length)) return;
           if (skillCost > MAX_SKILL_DISTANCE * Math.max(heard.length - split, target.length)) return;
@@ -126,14 +130,14 @@ function matcher(enemies: Spoken[], language: Language): Matcher {
 
 /** Splits a transcript into commands. Any word left over makes it talk, so there's no reading. */
 function read(text: string, match: Matcher): Reading | null {
-  const heard = words(text)
+  const heard = words(text.replaceAll('技能', ''))
     .filter((word) => !FILLER.test(word))
     .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
     .map(sounds);
   const readings: (Reading | null)[] = [{ cost: 0, commands: [] }];
   for (let end = 1; end <= heard.length; end++) {
     let best: Reading | null = null;
-    for (let start = 0; start < end; start++) {
+    for (let start = Math.max(0, end - 6); start < end; start++) {
       const earlier = readings[start];
       const found = earlier && match(heard.slice(start, end).join(''), earlier.commands.at(-1));
       if (found && (!best || earlier.cost + found.cost < best.cost)) {
@@ -155,6 +159,15 @@ export function findCommands(versions: string[], enemies: Spoken[], language: La
   const complete = [...new Set(versions)].filter((text) => text.length >= shortest);
   if (complete.some((text) => REMARK.test(text) || words(text).length > MAX_WORDS)) return [];
   const match = matcher(enemies, language);
-  const readings = complete.map((text) => read(text, match)).filter((reading) => reading !== null);
-  return readings.sort((a, b) => a.cost - b.cost)[0]?.commands ?? [];
+  const readings = complete
+    .slice(-4)
+    .map((text) => read(text, match))
+    .filter((reading) => reading !== null);
+  const commands = readings.sort((a, b) => a.cost - b.cost)[0]?.commands ?? [];
+  const unique = commands.filter((command, i) => JSON.stringify(command) !== JSON.stringify(commands[i - 1]));
+  // "中单Q技能" with the Q missing is not "中单闪现".
+  if (versions.some((text) => text.includes('技能'))) {
+    return unique.filter((command) => command.type === 'cast' && 'qwe'.includes(command.skill));
+  }
+  return unique;
 }
