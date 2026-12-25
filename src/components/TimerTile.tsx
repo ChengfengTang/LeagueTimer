@@ -1,15 +1,11 @@
 import { formatSeconds } from '../lib/cooldowns';
 import type { Timer } from '../lib/state';
-
-const SOON_SECONDS = 15;
-const JUST_READY_MS = 10_000;
+import { timerLabel, timerView, type TimerInfo } from '../lib/view';
 
 interface Props {
   owner: string;
-  name: string;
-  icon: string | null;
+  info: TimerInfo;
   cooldown: number | null;
-  untimedLabel: string;
   timer: Timer | undefined;
   now: number;
   onStart: () => void;
@@ -19,30 +15,19 @@ interface Props {
 }
 
 export function TimerTile(props: Props) {
-  const { owner, name, icon, cooldown, timer, now } = props;
-  const total = timer ? (timer.endsAt - timer.startedAt) / 1000 : 0;
-  // `now` can lag the click by one tick, which would briefly show an extra second.
-  const remaining = timer ? Math.min(total, (timer.endsAt - now) / 1000) : 0;
-  const running = remaining > 0;
-  const progress = running ? remaining / total : 0;
-  const disabled = !running && cooldown === null;
-
-  let state = 'ready';
-  if (running) state = remaining <= SOON_SECONDS ? 'soon' : 'down';
-  else if (disabled) state = 'untimed';
-  else if (timer && now - timer.endsAt < JUST_READY_MS) state = 'just-ready';
-
-  let label = `Start ${owner} ${name}, ${cooldown === null ? '' : formatSeconds(cooldown)}`;
-  if (running) label = `Clear ${owner} ${name} timer`;
-  if (disabled) label = `${owner} ${name}: ${props.untimedLabel}`;
+  const { owner, info, cooldown } = props;
+  const { name, icon } = info;
+  const view = timerView(props.timer, cooldown, props.now);
+  const { running } = view;
+  const disabled = view.state === 'untimed';
 
   return (
-    <div className="tile" data-state={state}>
+    <div className="tile" data-state={view.state}>
       <button
         type="button"
         className="tile-main"
         disabled={disabled}
-        aria-label={label}
+        aria-label={timerLabel(owner, info, cooldown, view)}
         onClick={running ? props.onClear : props.onStart}
       >
         <span className="tile-icon">
@@ -50,15 +35,15 @@ export function TimerTile(props: Props) {
           {running && (
             <span
               className="sweep"
-              style={{ '--left': `${progress * 360}deg` } as React.CSSProperties}
+              style={{ '--left': `${view.progress * 360}deg` } as React.CSSProperties}
             />
           )}
         </span>
         <span className="tile-text">
           {running ? (
-            <span className="count">{formatSeconds(remaining)}</span>
+            <span className="count">{formatSeconds(view.remaining)}</span>
           ) : disabled ? (
-            <span className="untimed">{props.untimedLabel}</span>
+            <span className="untimed">{info.untimedLabel}</span>
           ) : (
             <>
               <span className="up">Up</span>

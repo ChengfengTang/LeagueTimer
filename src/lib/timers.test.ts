@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterOptions } from '../components/Picker';
 import { clampHaste, formatSeconds, withHaste } from './cooldowns';
 import { parseGameData, type RawChampions, type RawSpells } from './ddragon';
+import { DEFAULT_OVERLAY, fitScale, overlaySize, parseOverlaySettings } from './overlay';
 import { cooldownFor, freshGame, reducer, type Enemy } from './state';
 
 const champion = (id: string, cooldown: number[], maxammo = '-1') => {
@@ -124,4 +125,28 @@ it('finds champions without punctuation and puts prefix matches first', () => {
   const options = ["Rek'Sai", "Kai'Sa", 'Sai Test'].map((name) => ({ id: name, name, icon: '' }));
   expect(filterOptions(options, 'kaisa').map((o) => o.name)).toEqual(["Kai'Sa"]);
   expect(filterOptions(options, 'sai').map((o) => o.name)).toEqual(['Sai Test', "Rek'Sai"]);
+});
+
+describe('overlay', () => {
+  it('sizes the window to what it shows and swaps the sides for the wide layout', () => {
+    expect(overlaySize(DEFAULT_OVERLAY)).toEqual({ width: 216, height: 268 });
+    expect(overlaySize({ ...DEFAULT_OVERLAY, layout: 'columns' })).toEqual({
+      width: 268,
+      height: 216,
+    });
+    const laner = { ...DEFAULT_OVERLAY, ults: false, enemies: [true, false, false, false, false] };
+    expect(overlaySize(laner)).toEqual({ width: 164, height: 60 });
+  });
+
+  it('scales to the tighter side so nothing is cut off', () => {
+    expect(fitScale({ width: 200, height: 100 }, { width: 400, height: 150 })).toBe(1.5);
+  });
+
+  it('falls back to defaults for saved settings that would show nothing', () => {
+    const save = (changes: object) => JSON.stringify({ ...DEFAULT_OVERLAY, ...changes });
+    expect(parseOverlaySettings(save({ enemies: [] }))).toEqual(DEFAULT_OVERLAY);
+    expect(parseOverlaySettings(save({ spells: false, ults: false }))).toEqual(DEFAULT_OVERLAY);
+    expect(parseOverlaySettings('not json')).toEqual(DEFAULT_OVERLAY);
+    expect(parseOverlaySettings(save({ layout: 'columns' })).layout).toBe('columns');
+  });
 });

@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { EnemyRow } from './components/EnemyRow';
+import { Overlay, OverlayWindow } from './components/Overlay';
+import { OverlaySettingsPanel } from './components/OverlaySettingsPanel';
 import { Picker } from './components/Picker';
 import { playReady, unlockSound, useNow } from './lib/clock';
 import { loadGameData, type GameData } from './lib/ddragon';
+import {
+  overlaySize,
+  overlaySupported,
+  useOverlaySettings,
+  useOverlayWindow,
+} from './lib/overlay';
 import {
   loadGame,
   reducer,
@@ -12,6 +20,7 @@ import {
   type Enemy,
   type TimerKey,
 } from './lib/state';
+import { ownerName, timerInfo } from './lib/view';
 
 const SOUND_KEY = 'league-timer:sound';
 const UNDO_MS = 6000;
@@ -19,11 +28,8 @@ const UNDO_MS = 6000;
 type Picking = { row: number; slot: 'champion' | 0 | 1 } | null;
 
 function timerName(enemy: Enemy, key: TimerKey, data: GameData): string {
-  const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
-  const owner = champion?.name ?? enemy.role;
-  if (key === 'ult') return `${owner} ultimate`;
-  const spell = data.spells[enemy.spells[key === 'spell0' ? 0 : 1]];
-  return `${owner} ${spell?.name ?? 'spell'}`;
+  const what = key === 'ult' ? 'ultimate' : timerInfo(enemy, key, data).name;
+  return `${ownerName(enemy, data)} ${what}`;
 }
 
 function readSound(): boolean {
@@ -68,6 +74,10 @@ function Tracker({ data }: { data: GameData }) {
   const [sound, setSound] = useState(readSound);
   const [undo, setUndo] = useState<{ text: string; action: Action } | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [overlaySettings, setOverlaySettings] = useOverlaySettings();
+  const [customizing, setCustomizing] = useState(false);
+  const [overlayFailed, setOverlayFailed] = useState(false);
+  const overlay = useOverlayWindow(overlaySize(overlaySettings));
   const now = useNow();
   const lastTick = useRef(now);
 
@@ -133,6 +143,40 @@ function Tracker({ data }: { data: GameData }) {
     }
   };
 
+  const toggleOverlay = () => {
+    if (overlay.win) return overlay.close();
+    setOverlayFailed(false);
+    if (!overlaySupported) return setCustomizing(true);
+    overlay.open().catch(() => {
+      setOverlayFailed(true);
+      setCustomizing(true);
+    });
+  };
+
+  const overlayProps = {
+    enemies,
+    data,
+    now,
+    settings: overlaySettings,
+    dispatch,
+    onClear: clearTimer,
+  };
+
+  const toast = undo && (
+    <div className="toast">
+      <span role="status">{undo.text}</span>
+      <button
+        type="button"
+        onClick={() => {
+          dispatch(undo.action);
+          setUndo(null);
+        }}
+      >
+        Undo
+      </button>
+    </div>
+  );
+
   const pickingEnemy = picking ? enemies[picking.row] : undefined;
 
   return (
@@ -140,6 +184,17 @@ function Tracker({ data }: { data: GameData }) {
       <header className="top">
         <h1>LeagueTimer</h1>
         <div className="top-actions">
+          <button
+            type="button"
+            className="quiet overlay-action"
+            aria-expanded={customizing}
+            onClick={() => setCustomizing(!customizing)}
+          >
+            Customize overlay
+          </button>
+          <button type="button" className="solid overlay-action" onClick={toggleOverlay}>
+            {overlay.win ? 'Close overlay' : 'Open overlay'}
+          </button>
           <button type="button" className="quiet" aria-pressed={sound} onClick={toggleSound}>
             {sound ? 'Sound on' : 'Sound off'}
           </button>
@@ -155,6 +210,16 @@ function Tracker({ data }: { data: GameData }) {
           </button>
         </div>
       </header>
+
+      {customizing && (
+        <OverlaySettingsPanel
+          settings={overlaySettings}
+          roles={enemies.map((enemy) => enemy.role)}
+          failed={overlayFailed}
+          onChange={setOverlaySettings}
+          preview={<Overlay {...overlayProps} />}
+        />
+      )}
 
       <main className="board">
         {enemies.map((enemy, row) => (
@@ -204,19 +269,11 @@ function Tracker({ data }: { data: GameData }) {
         />
       )}
 
-      {undo && (
-        <div className="toast">
-          <span role="status">{undo.text}</span>
-          <button
-            type="button"
-            onClick={() => {
-              dispatch(undo.action);
-              setUndo(null);
-            }}
-          >
-            Undo
-          </button>
-        </div>
+      {toast}
+      {overlay.win && (
+        <OverlayWindow win={overlay.win} {...overlayProps}>
+          {toast}
+        </OverlayWindow>
       )}
       <p className="sr-only" aria-live="polite">
         {announcement}

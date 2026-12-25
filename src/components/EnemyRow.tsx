@@ -2,6 +2,7 @@ import type { Dispatch } from 'react';
 import { formatSeconds, MAX_HASTE } from '../lib/cooldowns';
 import type { GameData } from '../lib/ddragon';
 import { cooldownFor, TIMER_KEYS, type Action, type Enemy, type TimerKey } from '../lib/state';
+import { ownerName, timerInfo } from '../lib/view';
 import { NumberField } from './NumberField';
 import { TimerTile } from './TimerTile';
 
@@ -21,26 +22,8 @@ interface Props {
 export function EnemyRow(props: Props) {
   const { enemy, row, data, now, dispatch } = props;
   const champion = enemy.championId ? data.champions[enemy.championId] : undefined;
-  const owner = champion?.name ?? enemy.role;
+  const owner = ownerName(enemy, data);
   const ranks = champion?.ultCooldowns ?? [];
-
-  const tile = (key: TimerKey) => {
-    if (key === 'ult') {
-      return {
-        name: champion?.ultName ?? 'Ultimate',
-        icon: champion?.ultIcon ?? null,
-        untimedLabel: champion ? 'Enter cooldown' : 'Pick champion',
-      };
-    }
-    const slot = key === 'spell0' ? 0 : 1;
-    const spell = data.spells[enemy.spells[slot]];
-    return {
-      name: spell?.name ?? 'Choose spell',
-      icon: spell?.icon ?? null,
-      untimedLabel: 'Not timed',
-      onChange: () => props.onPickSpell(slot),
-    };
-  };
 
   return (
     <section className="enemy" aria-label={`${enemy.role}: ${champion?.name ?? 'no champion'}`}>
@@ -70,7 +53,7 @@ export function EnemyRow(props: Props) {
             <TimerTile
               key={key}
               owner={owner}
-              {...tile(key)}
+              info={timerInfo(enemy, key, data)}
               cooldown={cooldown}
               timer={enemy.timers[key]}
               now={now}
@@ -82,6 +65,7 @@ export function EnemyRow(props: Props) {
               onAdjust={(seconds) =>
                 dispatch({ type: 'adjust', row, key, now: Date.now(), seconds })
               }
+              onChange={key === 'ult' ? undefined : () => props.onPickSpell(key === 'spell0' ? 0 : 1)}
             />
           );
         })}

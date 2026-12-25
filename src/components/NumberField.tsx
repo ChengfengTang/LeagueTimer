@@ -6,17 +6,19 @@ interface Props {
   accessibleLabel: string;
   value: number;
   max: number;
+  className?: string;
   onChange: (value: number) => void;
 }
 
-export function NumberField({ label, accessibleLabel, value, max, onChange }: Props) {
+export function NumberField(props: Props) {
+  const { label, accessibleLabel, value, max, className = 'field', onChange } = props;
   // The draft keeps a cleared field empty while typing instead of snapping to 0.
   const [draft, setDraft] = useState(String(value));
   const parse = (text: string) => Math.min(max, Number(text.replace(/\D/g, '')) || 0);
   const shown = parse(draft) === value ? draft : String(value);
 
   return (
-    <label className="field">
+    <label className={className}>
       <span>{label}</span>
       <input
         type="text"

@@ -13,6 +13,20 @@ Ability haste affects ultimates and summoner haste affects summoner spells. Both
 
 Your game is saved in the browser, so timers survive a reload.
 
+## Overlay
+
+**Open overlay** moves the timers into a small window that stays in front of League. The page and the overlay share the same timers.
+
+1. In League, press Esc and set **Video → Window Mode** to **Borderless**. Nothing can stay in front of the game in Full Screen.
+2. Open LeagueTimer in Chrome, Edge or Firefox 151 or later, and click **Open overlay**. Keep the LeagueTimer tab open.
+3. Drag the overlay where you want it, and drag its edges to resize it.
+
+**Customize overlay** sets the layout (tall or wide), which enemies and timers appear, and whether you can edit ult rank, ability haste (AH) and summoner haste (SH) there.
+
+Clicking the overlay takes keyboard focus from the game until you click back in the game.
+
+Overlays only work on `https://` addresses and `localhost`, which is a browser rule.
+
 ## Cooldown data
 
 Champions, icons and cooldowns load from Riot's [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) and follow the latest patch, so there's nothing to update by hand.
