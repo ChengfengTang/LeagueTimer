@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { EnemyRow } from './components/EnemyRow';
+import { MicIcon } from './components/MicIcon';
 import { Overlay, OverlayWindow } from './components/Overlay';
 import { OverlaySettingsPanel } from './components/OverlaySettingsPanel';
 import { Picker } from './components/Picker';
-import { playReady, unlockSound, useNow } from './lib/clock';
+import { VoicePanel } from './components/VoicePanel';
+import { playTones, TONES, unlockSound, useNow } from './lib/clock';
 import { loadGameData, type GameData } from './lib/ddragon';
 import {
   abilityColumns,
@@ -24,6 +26,7 @@ import {
 } from './lib/state';
 import { readyAt } from './lib/timer';
 import { ownerName, timerInfo } from './lib/view';
+import { useVoice } from './lib/voice';
 
 const SOUND_KEY = 'league-timer:sound';
 const UNDO_MS = 6000;
@@ -81,6 +84,9 @@ function Tracker({ data }: { data: GameData }) {
   const [overlaySettings, setOverlaySettings] = useOverlaySettings();
   const [customizing, setCustomizing] = useState(false);
   const [overlayFailed, setOverlayFailed] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const voice = useVoice(enemies, data, dispatch, sound);
+  const { announceReady } = voice;
   const columns = abilityColumns(overlaySettings, enemies, data);
   const overlay = useOverlayWindow(overlaySize(overlaySettings, columns));
   const now = useNow();
@@ -100,19 +106,19 @@ function Tracker({ data }: { data: GameData }) {
   useEffect(() => {
     const since = lastTick.current;
     lastTick.current = now;
-    const ready = enemies.flatMap((enemy) =>
+    const ready = enemies.flatMap((enemy, row) =>
       timerKeys(enemy, data)
         .filter((key) => {
           const timer = enemy.timers[key];
           const at = timer ? readyAt(timer) : null;
           return at !== null && since < at && at <= now;
         })
-        .map((key) => timerName(enemy, key, data)),
+        .map((key) => ({ row, key, name: timerName(enemy, key, data) })),
     );
     if (ready.length === 0) return;
-    setAnnouncement(`${ready.join(', ')} ready`);
-    if (sound) playReady();
-  }, [now, enemies, data, sound]);
+    setAnnouncement(`${ready.map(({ name }) => name).join(', ')} ready`);
+    for (const { row, key } of ready) announceReady(row, key);
+  }, [now, enemies, data, announceReady]);
 
   useEffect(() => {
     if (!undo) return;
@@ -150,7 +156,7 @@ function Tracker({ data }: { data: GameData }) {
   const toggleSound = () => {
     const next = !sound;
     setSound(next);
-    if (next) playReady();
+    if (next) playTones(TONES.ready);
     try {
       localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
     } catch {
@@ -174,6 +180,7 @@ function Tracker({ data }: { data: GameData }) {
     now,
     settings: overlaySettings,
     columns,
+    listening: voice.status,
     dispatch,
     onCast: cast,
     onTakeBack: takeBack,
@@ -212,6 +219,15 @@ function Tracker({ data }: { data: GameData }) {
           <button type="button" className="solid overlay-action" onClick={toggleOverlay}>
             {overlay.win ? 'Close overlay' : 'Open overlay'}
           </button>
+          <button
+            type="button"
+            className="quiet voice-action"
+            aria-expanded={voiceOpen}
+            onClick={() => setVoiceOpen(!voiceOpen)}
+          >
+            <MicIcon status={voice.status} />
+            Voice
+          </button>
           <button type="button" className="quiet" aria-pressed={sound} onClick={toggleSound}>
             {sound ? 'Sound on' : 'Sound off'}
           </button>
@@ -235,6 +251,16 @@ function Tracker({ data }: { data: GameData }) {
           failed={overlayFailed}
           onChange={setOverlaySettings}
           preview={<Overlay {...overlayProps} />}
+        />
+      )}
+
+      {voiceOpen && (
+        <VoicePanel
+          settings={voice.settings}
+          status={voice.status}
+          heard={voice.heard}
+          onChange={voice.setSettings}
+          onRetry={voice.retry}
         />
       )}
 

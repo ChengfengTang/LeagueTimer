@@ -26,7 +26,7 @@ export type Action =
   | { type: 'cast'; row: number; key: TimerKey; now: number; timing: Timing }
   | { type: 'takeBack'; row: number; key: TimerKey; now: number }
   | { type: 'adjust'; row: number; key: TimerKey; now: number; seconds: number }
-  | { type: 'restoreTimer'; row: number; key: TimerKey; timer: Timer }
+  | { type: 'restoreTimer'; row: number; key: TimerKey; timer: Timer | undefined }
   | { type: 'newGame' }
   | { type: 'replace'; enemies: Enemy[] };
 
@@ -115,7 +115,9 @@ export function reduceEnemy(enemy: Enemy, action: Action): Enemy {
       return { ...enemy, timers: { ...enemy.timers, [action.key]: next } };
     }
     case 'restoreTimer':
-      return { ...enemy, timers: { ...enemy.timers, [action.key]: action.timer } };
+      return action.timer
+        ? { ...enemy, timers: { ...enemy.timers, [action.key]: action.timer } }
+        : { ...enemy, timers: without(enemy.timers, action.key) };
     default:
       return enemy;
   }

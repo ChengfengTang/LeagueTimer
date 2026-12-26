@@ -14,6 +14,19 @@ Rank and haste changes apply to the next timer you start. Ability haste affects 
 
 Your game is saved in the browser, so timers survive a reload.
 
+## Voice
+
+**Voice** starts timers from speech and can say when a spell is back. Recognition runs on your computer, in Chrome or Edge 139, or Firefox 160, or later. The first time, the browser downloads speech recognition: about 230 MB for English or 120 MB for Chinese.
+
+1. Click **Voice**, then **English** or **中文**. Allow the microphone if the browser asks.
+2. Say who, then what: “mid flash”, “Ahri ultimate”, “bottom heal”. In Chinese: 中单闪现, 阿狸大招, 下路治疗.
+3. For Q, W and E, the ability’s name works better than the letter: “Akali shroud”. Chinese recognition often misses Q, W, E and R, so say 大招 for an ultimate.
+4. Say “undo that” or 撤销 to take back the last timer you started by voice.
+
+Saying a command again restarts a running timer. Ordinary talk is ignored. Headphones keep the microphone from hearing the alerts.
+
+On Windows, turning the microphone on can lower other sounds, including the game. In Sound settings, open the Communications tab and choose **Do nothing**.
+
 ## Tracked abilities
 
 Every ultimate is tracked, plus the basic abilities worth waiting out: escapes, defensive spells and strong crowd control with a cooldown of 16 seconds or more at rank 1. To change the list, edit `src/lib/tracked.ts`.
